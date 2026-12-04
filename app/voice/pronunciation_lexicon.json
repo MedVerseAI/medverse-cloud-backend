@@ -1,0 +1,84 @@
+{
+  "version": "1.0",
+  "description": "MedVerse AI neuroanatomy, spine, and atlas pronunciation lexicon applied before TTS synthesis.",
+  "exact_terms": {
+    "rHipp_L": "left rostral hippocampus",
+    "rHipp_R": "right rostral hippocampus",
+    "cHipp_L": "left caudal hippocampus",
+    "cHipp_R": "right caudal hippocampus",
+    "A4hf_L": "left head and face primary motor cortex",
+    "A4hf_R": "right head and face primary motor cortex",
+    "A4ul_L": "left upper limb primary motor cortex",
+    "A4ul_R": "right upper limb primary motor cortex",
+    "A4t_L": "left trunk primary motor cortex",
+    "A4t_R": "right trunk primary motor cortex",
+    "A4tl_L": "left tongue and larynx primary motor cortex",
+    "A4tl_R": "right tongue and larynx primary motor cortex",
+    "A6cdl_L": "left caudal dorsolateral premotor cortex",
+    "A6cdl_R": "right caudal dorsolateral premotor cortex",
+    "A6cvl_L": "left caudal ventrolateral premotor cortex",
+    "A6cvl_R": "right caudal ventrolateral premotor cortex",
+    "mAmyg_L": "left medial amygdala",
+    "mAmyg_R": "right medial amygdala",
+    "lAmyg_L": "left lateral amygdala",
+    "lAmyg_R": "right lateral amygdala",
+    "mPFtha_L": "left prefrontal thalamus",
+    "mPFtha_R": "right prefrontal thalamus",
+    "precentral_gyrus": "pre-central gyrus",
+    "precentral gyrus": "pre-central gyrus",
+    "postcentral_gyrus": "post-central gyrus",
+    "postcentral gyrus": "post-central gyrus",
+    "corpus_callosum": "corpus callosum",
+    "medulla_oblongata": "medulla oblongata",
+    "spinal_cord": "spinal cord",
+    "dorsolateral": "dorso-lateral",
+    "ventrolateral": "ventro-lateral",
+    "somatosensory": "somato-sensory",
+    "cerebellopontine": "cerebello-pontine",
+    "gyri": "jye-rye",
+    "sulci": "sul-sye",
+    "FMA": "F.M.A.",
+    "CNS": "central nervous system",
+    "CSF": "cerebrospinal fluid",
+    "fMRI": "functional M.R.I.",
+    "MRI": "M.R.I.",
+    "CA1": "C.A. 1",
+    "CA3": "C.A. 3",
+    "M1": "M 1",
+    "S1": "S 1",
+    "URP": "U.R.P.",
+    "RAG": "R.A.G."
+  },
+  "patterns": [
+    {
+      "name": "vertebral_range_cervical_to_sacral",
+      "pattern": "\\b([CTLS])(\\d{1,2})\\s*[-–—]\\s*([CTLS])(\\d{1,2})\\b",
+      "replacement": "\\1 \\2 through \\3 \\4"
+    },
+    {
+      "name": "vertebral_single_code",
+      "pattern": "\\b([CTLS])(1[0-2]|[1-9])\\b",
+      "replacement": "\\1 \\2"
+    },
+    {
+      "name": "fma_identifier",
+      "pattern": "\\bFMA[_ ]?(\\d+)\\b",
+      "replacement": "F.M.A. \\1"
+    },
+    {
+      "name": "brainnetome_identifier",
+      "pattern": "\\bBN[_ ]?(\\d+)\\b",
+      "replacement": "Brainnetome region \\1"
+    },
+    {
+      "name": "bodyparts3d_prefix",
+      "pattern": "\\bbodyparts3d:([A-Za-z0-9]+)\\b",
+      "replacement": "BodyParts 3D \\1"
+    },
+    {
+      "name": "brainnetome_prefix",
+      "pattern": "\\bbrainnetome:(\\d+)\\b",
+      "replacement": "Brainnetome \\1"
+    }
+  ]
+}

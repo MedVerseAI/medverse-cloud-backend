@@ -216,3 +216,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# MedVerse TTS local model weights & audio test artifacts (never commit binaries)
+models/
+*.onnx
+*.bin
+*.wav
+tts_samples/
+

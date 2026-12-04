@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MedVerse AI — Real-Time Streaming TTS Test Player</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1220'/%3E%3Cpath d='M14 34h8l5-14 8 26 6-18 5 6h4' stroke='%2322d3ee' stroke-width='5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+  />
+  <style>
+    :root {
+      --bg: #070d19;
+      --surface: #10192b;
+      --surface-alt: #16233a;
+      --border: #243554;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --cyan: #22d3ee;
+      --cyan-dark: #0891b2;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+      --rose-bg: #3b1322;
+      --mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: radial-gradient(circle at top right, #112240 0%, var(--bg) 52%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 24px 20px 40px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 22px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.45rem;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 0.82rem;
+      font-family: var(--mono);
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .dot.ok { background: var(--emerald); box-shadow: 0 0 10px rgba(52, 211, 153, 0.7); }
+    .dot.speaking { background: var(--cyan); box-shadow: 0 0 12px rgba(34, 211, 238, 0.8); }
+    .dot.err { background: var(--rose); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.25fr 0.95fr;
+      gap: 18px;
+    }
+
+    @media (max-width: 920px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: rgba(16, 25, 43, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+    }
+
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 0.95rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--cyan);
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      padding: 11px 14px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--surface-alt);
+      transition: transform 0.08s ease, border-color 0.15s ease, background 0.15s ease;
+      text-align: left;
+    }
+
+    button:hover:not(:disabled) {
+      border-color: var(--cyan);
+      background: #1b2d4b;
+    }
+
+    button:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .preset-btn small {
+      display: block;
+      margin-top: 3px;
+      font-size: 0.76rem;
+      font-weight: 400;
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+
+    .action-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #06b6d4, #0284c7);
+      border-color: #22d3ee;
+      color: #04121f;
+      text-align: center;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, #22d3ee, #0ea5e9);
+    }
+
+    .btn-secondary {
+      background: #1e293b;
+      border-color: #3b4f70;
+      text-align: center;
+    }
+
+    .btn-danger {
+      background: var(--rose-bg);
+      border-color: var(--rose);
+      color: #ffe4e6;
+      text-align: center;
+      flex: 1 1 200px;
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: #55182f;
+      border-color: #fda4af;
+    }
+
+    label {
+      display: block;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+
+    textarea, input[type="text"] {
+      width: 100%;
+      background: #0a1222;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      padding: 10px 12px;
+      font-family: var(--sans);
+      font-size: 0.92rem;
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 92px;
+    }
+
+    input[type="text"]:focus, textarea:focus {
+      outline: none;
+      border-color: var(--cyan);
+    }
+
+    .ws-bar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .ws-bar input {
+      font-family: var(--mono);
+      font-size: 0.83rem;
+    }
+
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .metric {
+      background: #0a1222;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .metric .label {
+      font-size: 0.74rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .metric .value {
+      margin-top: 3px;
+      font-size: 1.2rem;
+      font-weight: 700;
+      font-family: var(--mono);
+      color: var(--text);
+    }
+
+    .metric .value.accent { color: var(--cyan); }
+    .metric .value.ok { color: var(--emerald); }
+
+    canvas#waveform {
+      width: 100%;
+      height: 76px;
+      background: #060b14;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: block;
+      margin-bottom: 14px;
+    }
+
+    .entity-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      min-height: 30px;
+      margin-bottom: 14px;
+    }
+
+    .entity-badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(34, 211, 238, 0.14);
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      color: #a5f3fc;
+      font-size: 0.78rem;
+      font-family: var(--mono);
+    }
+
+    .transcript-box {
+      background: #0a1222;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 0.9rem;
+      min-height: 68px;
+      color: #cbd5e1;
+      margin-bottom: 14px;
+    }
+
+    .log-box {
+      background: #050a14;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      height: 210px;
+      overflow-y: auto;
+      color: #93c5fd;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .log-line { margin-bottom: 4px; }
+    .log-line.err { color: var(--rose); }
+    .log-line.ok { color: var(--emerald); }
+    .log-line.muted { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>MedVerse AI — Real-Time Streaming TTS Player</h1>
+        <p>Zero-transcoding WebSocket <code>pcm_s16le</code> (24 kHz mono) verifier for Anatomy Tutor &amp; Quest 3 Voice</p>
+      </div>
+      <div class="pill-row">
+        <span class="pill" data-testid="provider-pill">
+          <span class="dot ok" id="providerDot"></span>
+          Provider: <strong id="providerName">loading...</strong>
+        </span>
+        <span class="pill" data-testid="ws-status-pill">
+          <span class="dot" id="wsDot"></span>
+          WS: <strong id="wsStatus">Connecting</strong>
+        </span>
+        <span class="pill" data-testid="speaking-pill">
+          <span class="dot" id="speakingDot"></span>
+          IsSpeaking: <strong id="speakingState">false</strong>
+        </span>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- Left Column: Controls -->
+      <section class="card">
+        <h2>1. Anatomy RAG Streaming Presets (Token-by-Token)</h2>
+        <div class="ws-bar">
+          <input type="text" id="wsUrlInput" aria-label="WebSocket URL" />
+          <button type="button" class="btn-secondary" id="reconnectBtn">Reconnect</button>
+        </div>
+
+        <div class="preset-grid">
+          <button type="button" class="preset-btn" data-topic="hippocampus" data-testid="preset-hippocampus">
+            Hippocampus
+            <small>brainnetome:215..218 · rHipp_L/R · CA1/CA3</small>
+          </button>
+          <button type="button" class="preset-btn" data-topic="precentral_gyrus" data-testid="preset-precentral">
+            Precentral Gyrus (M1)
+            <small>brainnetome:053..058 · A4hf_L · gyri</small>
+          </button>
+          <button type="button" class="preset-btn" data-topic="cerebellum" data-testid="preset-cerebellum">
+            Cerebellum (FMA67944)
+            <small>bodyparts3d:FJ1781 / FJ1830 · pons</small>
+          </button>
+          <button type="button" class="preset-btn" data-topic="spine" data-testid="preset-spine">
+            Spine &amp; Vertebrae
+            <small>C1-C7 · L4-L5 · FJ3176..FJ1737</small>
+          </button>
+        </div>
+
+        <h2>2. Custom Text &amp; Markdown-Dirty Verification</h2>
+        <label for="customText">Tutor Text (supports Markdown &amp; MedVerse medical codes)</label>
+        <textarea
+          id="customText"
+          data-testid="custom-text-input"
+          placeholder="Enter anatomical explanation text to stream via WebSocket..."
+        >The **amygdala** (`mAmyg_L`) sits directly anterior to the hippocampus (`rHipp_L`) and coordinates emotional memory across the CNS.</textarea>
+
+        <div style="margin-top: 10px;">
+          <label for="entityInput">Optional <code>selected_entity_id</code> (e.g. <code>brainnetome:215</code> or <code>FMA67944</code>)</label>
+          <input type="text" id="entityInput" data-testid="entity-id-input" value="brainnetome:215" />
+        </div>
+
+        <div class="action-row">
+          <button type="button" class="btn-primary" id="speakTextBtn" data-testid="speak-text-btn">
+            Speak Custom Text
+          </button>
+          <button type="button" class="btn-secondary" id="markdownTestBtn" data-testid="markdown-dirty-btn">
+            Markdown-Dirty Test Preset
+          </button>
+          <button type="button" class="btn-danger" id="cancelBtn" data-testid="cancel-btn">
+            Interrupt / Barge-In (tts_cancel)
+          </button>
+        </div>
+      </section>
+
+      <!-- Right Column: Live Telemetry & Wire Log -->
+      <section class="card">
+        <h2>Live Audio &amp; Wire Telemetry</h2>
+        <canvas id="waveform" width="520" height="76"></canvas>
+
+        <div class="telemetry-grid">
+          <div class="metric">
+            <div class="label">Server TTFA</div>
+            <div class="value accent" id="metricServerTtfa" data-testid="metric-ttfa">-- ms</div>
+          </div>
+          <div class="metric">
+            <div class="label">Client First Frame</div>
+            <div class="value accent" id="metricClientTtfa" data-testid="metric-client-ttfa">-- ms</div>
+          </div>
+          <div class="metric">
+            <div class="label">PCM Chunks / Audio</div>
+            <div class="value ok" id="metricChunks" data-testid="metric-chunks">0 / 0 ms</div>
+          </div>
+          <div class="metric">
+            <div class="label">Utterance / Format</div>
+            <div class="value" id="metricUtterance" data-testid="metric-utterance">--</div>
+          </div>
+        </div>
+
+        <label>Active <code>highlight_entity_ids</code> (Synced with VR 3D Highlight)</label>
+        <div class="entity-list" id="entityList" data-testid="highlight-entities">
+          <span style="color: var(--muted); font-size: 0.82rem;">None active yet</span>
+        </div>
+
+        <label>Tutor Transcript (Markdown Stripped)</label>
+        <div class="transcript-box" id="transcriptBox" data-testid="transcript-box">
+          Click any Anatomy preset or "Speak Custom Text" to stream 24 kHz PCM16 audio.
+        </div>
+
+        <label>WebSocket Wire Event Log</label>
+        <div class="log-box" id="wireLog" data-testid="wire-log"></div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const DEFAULT_SAMPLE_RATE = 24000;
+      const MARKDOWN_DIRTY_SAMPLE = [
+        "### **MedVerse Clinical Summary** (`CNS` & `FMA_67944`)",
+        "- Inspect the **precentral gyrus** (`A4hf_L`) and adjacent *sulci* and *gyri*.",
+        "- Compare cervical vertebrae `C1-C7` with lumbar segment `L4-L5` (`BN215`).",
+        "> Reference: [Brainnetome Atlas](https://atlas.brainnetome.org) — **bold**, _italic_, and `inline code` should never be read aloud as punctuation!"
+      ].join("\n");
+
+      const els = {
+        providerName: document.getElementById("providerName"),
+        providerDot: document.getElementById("providerDot"),
+        wsStatus: document.getElementById("wsStatus"),
+        wsDot: document.getElementById("wsDot"),
+        speakingState: document.getElementById("speakingState"),
+        speakingDot: document.getElementById("speakingDot"),
+        wsUrlInput: document.getElementById("wsUrlInput"),
+        reconnectBtn: document.getElementById("reconnectBtn"),
+        customText: document.getElementById("customText"),
+        entityInput: document.getElementById("entityInput"),
+        speakTextBtn: document.getElementById("speakTextBtn"),
+        markdownTestBtn: document.getElementById("markdownTestBtn"),
+        cancelBtn: document.getElementById("cancelBtn"),
+        metricServerTtfa: document.getElementById("metricServerTtfa"),
+        metricClientTtfa: document.getElementById("metricClientTtfa"),
+        metricChunks: document.getElementById("metricChunks"),
+        metricUtterance: document.getElementById("metricUtterance"),
+        entityList: document.getElementById("entityList"),
+        transcriptBox: document.getElementById("transcriptBox"),
+        wireLog: document.getElementById("wireLog"),
+        waveform: document.getElementById("waveform"),
+      };
+
+      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      els.wsUrlInput.value = `${proto}//${window.location.host}/api/v1/tutor/voice`;
+
+      // Web Audio API gapless PCM16 player state
+      let audioCtx = null;
+      let masterGain = null;
+      let nextPlayTime = 0;
+      let activeSources = new Set();
+      let currentSampleRate = DEFAULT_SAMPLE_RATE;
+
+      // Session / telemetry state
+      let ws = null;
+      let currentUtteranceId = null;
+      let requestSentAtMs = 0;
+      let firstBinarySeen = false;
+      let serverStreaming = false;
+      let chunksReceived = 0;
+      let bytesReceived = 0;
+      let lastEndEvent = null;
+
+      function logLine(text, cls = "") {
+        const div = document.createElement("div");
+        div.className = `log-line ${cls}`.trim();
+        const ts = new Date().toISOString().split("T")[1].slice(0, 12);
+        div.textContent = `[${ts}] ${text}`;
+        els.wireLog.appendChild(div);
+        els.wireLog.scrollTop = els.wireLog.scrollHeight;
+      }
+
+      function updateSpeakingIndicator() {
+        const speaking = serverStreaming || activeSources.size > 0;
+        els.speakingState.textContent = String(speaking);
+        els.speakingDot.className = speaking ? "dot speaking" : "dot";
+      }
+
+      function ensureAudioContext() {
+        const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextCtor) return null;
+        if (!audioCtx) {
+          audioCtx = new AudioContextCtor({ sampleRate: DEFAULT_SAMPLE_RATE });
+          masterGain = audioCtx.createGain();
+          masterGain.gain.value = 1.0;
+          masterGain.connect(audioCtx.destination);
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      function stopLocalAudioImmediate() {
+        if (audioCtx && masterGain) {
+          const now = audioCtx.currentTime;
+          try {
+            masterGain.gain.cancelScheduledValues(now);
+            masterGain.gain.setValueAtTime(masterGain.gain.value, now);
+            masterGain.gain.linearRampToValueAtTime(0.0, now + 0.008);
+          } catch (_) {}
+        }
+        for (const src of activeSources) {
+          try { src.onended = null; src.stop(); } catch (_) {}
+        }
+        activeSources.clear();
+        nextPlayTime = 0;
+        if (audioCtx && masterGain) {
+          setTimeout(() => {
+            if (audioCtx && masterGain) {
+              masterGain.gain.setValueAtTime(1.0, audioCtx.currentTime);
+            }
+          }, 15);
+        }
+        updateSpeakingIndicator();
+      }
+
+      const WAVEFORM_BARS = 96;
+      let peakHistory = new Array(WAVEFORM_BARS).fill(0);
+
+      function resetWaveform() {
+        peakHistory = new Array(WAVEFORM_BARS).fill(0);
+        renderWaveform();
+      }
+
+      function renderWaveform() {
+        const canvas = els.waveform;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.fillStyle = "#060b14";
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.strokeStyle = "#1e3a5f";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, h / 2);
+        ctx.lineTo(w, h / 2);
+        ctx.stroke();
+
+        const barW = w / WAVEFORM_BARS;
+        for (let i = 0; i < WAVEFORM_BARS; i++) {
+          const amp = Math.min(1.0, peakHistory[i] * 1.4);
+          const barH = Math.max(2, amp * (h - 14));
+          ctx.fillStyle = amp > 0.04 ? "#22d3ee" : "#1e3a5f";
+          ctx.fillRect(i * barW + 1, (h - barH) / 2, Math.max(2, barW - 2), barH);
+        }
+      }
+
+      function drawWaveform(floatSamples) {
+        let peak = 0;
+        for (let i = 0; i < floatSamples.length; i++) {
+          const a = Math.abs(floatSamples[i]);
+          if (a > peak) peak = a;
+        }
+        peakHistory.push(peak);
+        if (peakHistory.length > WAVEFORM_BARS) {
+          peakHistory.shift();
+        }
+        renderWaveform();
+      }
+
+      function enqueuePcm16(arrayBuffer) {
+        const usableBytes = arrayBuffer.byteLength - (arrayBuffer.byteLength % 2);
+        if (usableBytes <= 0) return;
+
+        const view = new DataView(arrayBuffer, 0, usableBytes);
+        const sampleCount = usableBytes / 2;
+        const floats = new Float32Array(sampleCount);
+        for (let i = 0; i < sampleCount; i++) {
+          floats[i] = view.getInt16(i * 2, true) / 32768.0;
+        }
+        drawWaveform(floats);
+
+        const ctx = ensureAudioContext();
+        if (!ctx || !masterGain) return;
+
+        const buffer = ctx.createBuffer(1, sampleCount, currentSampleRate);
+        buffer.getChannelData(0).set(floats);
+
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(masterGain);
+
+        const now = ctx.currentTime;
+        if (nextPlayTime < now + 0.012) {
+          nextPlayTime = now + 0.025;
+        }
+        source.start(nextPlayTime);
+        nextPlayTime += buffer.duration;
+
+        activeSources.add(source);
+        source.onended = () => {
+          activeSources.delete(source);
+          updateSpeakingIndicator();
+        };
+        updateSpeakingIndicator();
+      }
+
+      function renderHighlightEntities(ids) {
+        els.entityList.innerHTML = "";
+        if (!ids || ids.length === 0) {
+          const span = document.createElement("span");
+          span.style.color = "var(--muted)";
+          span.style.fontSize = "0.82rem";
+          span.textContent = "None for this utterance";
+          els.entityList.appendChild(span);
+          return;
+        }
+        for (const id of ids) {
+          const badge = document.createElement("span");
+          badge.className = "entity-badge";
+          badge.textContent = id;
+          els.entityList.appendChild(badge);
+        }
+      }
+
+      function updateChunkMetrics() {
+        const audioMs = Math.round(((bytesReceived / 2) / currentSampleRate) * 1000);
+        els.metricChunks.textContent = `${chunksReceived} / ${audioMs} ms`;
+      }
+
+      function handleControlEvent(evt) {
+        if (evt.type === "tts_start") {
+          stopLocalAudioImmediate();
+          resetWaveform();
+          currentUtteranceId = evt.utterance_id;
+          currentSampleRate = evt.sample_rate || DEFAULT_SAMPLE_RATE;
+          serverStreaming = true;
+          firstBinarySeen = false;
+          chunksReceived = 0;
+          bytesReceived = 0;
+          lastEndEvent = null;
+
+          els.metricUtterance.textContent = `${evt.utterance_id} · ${currentSampleRate}Hz`;
+          els.metricServerTtfa.textContent = "streaming...";
+          els.metricClientTtfa.textContent = "waiting...";
+          updateChunkMetrics();
+          renderHighlightEntities(evt.highlight_entity_ids || []);
+          els.transcriptBox.textContent = evt.text || "(Streaming RAG tokens...)";
+          updateSpeakingIndicator();
+          logLine(
+            `<- tts_start id=${evt.utterance_id} sr=${evt.sample_rate} highlights=${JSON.stringify(evt.highlight_entity_ids)}`,
+            "ok"
+          );
+        } else if (evt.type === "tts_end") {
+          serverStreaming = false;
+          lastEndEvent = evt;
+          els.metricServerTtfa.textContent = `${evt.ttfa_ms} ms`;
+          els.metricChunks.textContent = `${evt.chunks_sent} / ${evt.total_audio_ms} ms`;
+          updateSpeakingIndicator();
+          logLine(
+            `<- tts_end id=${evt.utterance_id} ttfa=${evt.ttfa_ms}ms total=${evt.total_audio_ms}ms chunks=${evt.chunks_sent}`,
+            "ok"
+          );
+        } else if (evt.type === "tts_cancelled") {
+          serverStreaming = false;
+          stopLocalAudioImmediate();
+          els.metricServerTtfa.textContent = "cancelled";
+          updateSpeakingIndicator();
+          logLine(`<- tts_cancelled id=${evt.utterance_id}`, "err");
+        } else if (evt.type === "tts_error") {
+          serverStreaming = false;
+          stopLocalAudioImmediate();
+          updateSpeakingIndicator();
+          logLine(`<- tts_error id=${evt.utterance_id || "-"} msg=${evt.message}`, "err");
+        } else {
+          logLine(`<- ${JSON.stringify(evt)}`, "muted");
+        }
+      }
+
+      function connectWebSocket() {
+        if (ws) {
+          try { ws.close(); } catch (_) {}
+        }
+        const url = els.wsUrlInput.value.trim();
+        els.wsStatus.textContent = "Connecting";
+        els.wsDot.className = "dot";
+
+        ws = new WebSocket(url);
+        ws.binaryType = "arraybuffer";
+
+        ws.onopen = () => {
+          els.wsStatus.textContent = "Connected";
+          els.wsDot.className = "dot ok";
+          logLine(`WS connected -> ${url}`, "ok");
+        };
+
+        ws.onclose = () => {
+          serverStreaming = false;
+          els.wsStatus.textContent = "Disconnected";
+          els.wsDot.className = "dot err";
+          updateSpeakingIndicator();
+          logLine("WS disconnected", "muted");
+        };
+
+        ws.onerror = () => {
+          els.wsStatus.textContent = "Error";
+          els.wsDot.className = "dot err";
+          logLine("WS transport error", "err");
+        };
+
+        ws.onmessage = (event) => {
+          if (typeof event.data === "string") {
+            try {
+              handleControlEvent(JSON.parse(event.data));
+            } catch (err) {
+              logLine(`Invalid JSON from server: ${err}`, "err");
+            }
+            return;
+          }
+
+          if (event.data instanceof ArrayBuffer) {
+            if (!firstBinarySeen) {
+              firstBinarySeen = true;
+              const clientTtfa = Math.max(0, Math.round(performance.now() - requestSentAtMs));
+              els.metricClientTtfa.textContent = `${clientTtfa} ms`;
+              logLine(`<- first binary PCM frame (${event.data.byteLength} B, client TTFA=${clientTtfa}ms)`, "muted");
+            }
+            chunksReceived += 1;
+            bytesReceived += event.data.byteLength;
+            updateChunkMetrics();
+            enqueuePcm16(event.data);
+          }
+        };
+      }
+
+      function sendJson(obj) {
+        if (!ws || ws.readyState !== WebSocket.OPEN) {
+          logLine("Cannot send: WebSocket is not connected.", "err");
+          return;
+        }
+        ensureAudioContext();
+        if (obj.type !== "tts_cancel") {
+          requestSentAtMs = performance.now();
+        }
+        ws.send(JSON.stringify(obj));
+        logLine(`-> ${JSON.stringify(obj)}`);
+      }
+
+      function triggerCancel() {
+        stopLocalAudioImmediate();
+        serverStreaming = false;
+        updateSpeakingIndicator();
+        sendJson({ type: "tts_cancel", utterance_id: currentUtteranceId });
+      }
+
+      // Wire button listeners
+      document.querySelectorAll(".preset-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const topic = btn.getAttribute("data-topic");
+          sendJson({ type: "speak_mock_rag", topic });
+        });
+      });
+
+      els.speakTextBtn.addEventListener("click", () => {
+        const text = els.customText.value.trim();
+        if (!text) return;
+        const entityId = els.entityInput.value.trim() || null;
+        sendJson({ type: "speak_text", text, selected_entity_id: entityId });
+      });
+
+      els.markdownTestBtn.addEventListener("click", () => {
+        els.customText.value = MARKDOWN_DIRTY_SAMPLE;
+        els.entityInput.value = "FMA67944";
+        sendJson({
+          type: "speak_text",
+          text: MARKDOWN_DIRTY_SAMPLE,
+          selected_entity_id: "FMA67944",
+        });
+      });
+
+      els.cancelBtn.addEventListener("click", triggerCancel);
+      els.reconnectBtn.addEventListener("click", connectWebSocket);
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") triggerCancel();
+      });
+
+      // Expose read-only diagnostics for automated Playwright QA
+      window.__medverseTtsState = () => ({
+        wsReadyState: ws ? ws.readyState : -1,
+        currentUtteranceId,
+        serverStreaming,
+        chunksReceived,
+        bytesReceived,
+        lastEndEvent,
+        speakingText: els.speakingState.textContent,
+      });
+
+      // Load /health metadata and open WS
+      fetch("/health")
+        .then((r) => r.json())
+        .then((data) => {
+          els.providerName.textContent = `${data.tts_provider} (${data.audio_format.sample_rate}Hz)`;
+          els.providerDot.className = data.ready ? "dot ok" : "dot";
+        })
+        .catch(() => {
+          els.providerName.textContent = "unavailable";
+          els.providerDot.className = "dot err";
+        });
+
+      connectWebSocket();
+    })();
+  </script>
+</body>
+</html>
