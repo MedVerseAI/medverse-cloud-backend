@@ -1,0 +1,33 @@
+# Version control & local virtual environments
+.git
+.gitignore
+.venv
+venv/
+env/
+
+# Tests, caches, and dev artifacts
+tests
+.pytest_cache
+.ruff_cache
+.mypy_cache
+**/__pycache__
+**/*.py[cod]
+*.egg-info
+.DS_Store
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Local model weights & audio samples (baked via Docker kokoro stage, never from context)
+models/
+tts_samples/
+*.onnx
+*.bin
+*.wav
+
+# Documentation & compose files not needed at runtime
+docs/
+docker-compose*.yml
+.github/

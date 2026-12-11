@@ -1,31 +1,74 @@
 # medverse-cloud-backend
 
-Python FastAPI server, Real-Time Streaming TTS pipeline, Voice Session orchestration seam, and upcoming Anatomy RAG & STT APIs.
+Python FastAPI server, Real-Time Streaming TTS microservice (WebSocket + internal HTTP PCM streaming), Voice Session orchestration seam, and upcoming Anatomy RAG & STT APIs.
 
-## Quickstart (Local Real-Time TTS Prototype)
+## Quickstart — Docker Microservice (Recommended for Backend Team)
+
+Multi-arch (`linux/amd64` + `linux/arm64`) images are built by [`.github/workflows/tts-docker.yml`](.github/workflows/tts-docker.yml) and published to GitHub Container Registry (`ghcr.io/medverseai/medverse-tts`).
+
+### Option A: Self-Contained Offline Kokoro-82M Neural TTS (Zero API Keys)
 
 ```bash
-# 1. Start FastAPI with local Kokoro ONNX neural TTS (zero API keys required)
-TTS_PROVIDER=kokoro uvicorn app.main:app --host 0.0.0.0 --port 8000
-
-# 2. Open the interactive streaming PCM16 test player in your browser
-#    http://localhost:8000/
-#    Health endpoint: http://localhost:8000/health
-#    WebSocket URL:   ws://localhost:8000/api/v1/tutor/voice
+# Pull & run via Docker Compose (or add --build to build locally from source)
+docker compose -f docker-compose.tts.yml up
 ```
 
-See [`.env.example`](.env.example) to switch between `kokoro` (local neural), `deepgram` (Aura-2), `elevenlabs` (Flash v2.5), or `mock` (zero-dependency CI tone generator), and see [`docs/VOICE_TTS_API.md`](docs/VOICE_TTS_API.md) for the complete WebSocket wire contract.
+Or run the container directly:
+
+```bash
+docker build --target kokoro -t medverse-tts:kokoro .
+docker run --rm -p 8000:8000 medverse-tts:kokoro
+```
+
+### Option B: Lightweight Cloud TTS (Deepgram Aura-2 / ElevenLabs Flash)
+
+```bash
+DEEPGRAM_API_KEY=your_key \
+  docker compose -f docker-compose.tts.yml --profile cloud up tts-cloud
+```
+
+Or build/run locally:
+
+```bash
+docker build --target cloud -t medverse-tts:cloud .
+docker run --rm -p 8000:8000 -e TTS_PROVIDER=deepgram -e DEEPGRAM_API_KEY=your_key medverse-tts:cloud
+```
+
+### Verify Running Container
+
+- **Liveness:** `GET http://localhost:8000/health`
+- **Readiness (200 only once Kokoro/provider is warmed & loaded):** `GET http://localhost:8000/readyz`
+- **Browser Test Player:** `http://localhost:8000/`
+- **VR / Browser WebSocket:** `ws://localhost:8000/api/v1/tutor/voice`
+- **Internal Service-to-Service HTTP PCM Stream:**
+  ```bash
+  curl -fSN -X POST http://localhost:8000/internal/tts/stream \
+    -H "Content-Type: application/json" \
+    -d '{"text":"The **hippocampus** (`rHipp_L`) consolidates declarative memory."}' \
+    --output /tmp/hippocampus_24k_mono.pcm
+  ```
+
+---
+
+## Quickstart — Local Python (Without Docker)
+
+```bash
+TTS_PROVIDER=kokoro uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+See [`.env.example`](.env.example) for all environment variables and [`docs/VOICE_TTS_API.md`](docs/VOICE_TTS_API.md) for the complete WebSocket + HTTP wire contract.
 
 ## Architecture (Zero-Conflict Layout)
 
 ```text
 app/
-├── main.py                      # FastAPI app (/health, /, WS router, warmup lifespan)
+├── main.py                      # FastAPI app (/health, /readyz, /, lifespan warmup)
 ├── config.py                    # Typed pydantic-settings configuration
 ├── api/
+│   ├── tts_http.py              # POST /internal/tts/stream (raw 24 kHz audio/pcm)
 │   └── voice_ws.py              # WS /api/v1/tutor/voice endpoint
 └── voice/
-    ├── protocol.py              # Shared 24 kHz mono pcm_s16le wire schemas
+    ├── protocol.py              # Shared 24 kHz mono pcm_s16le wire & HTTP schemas
     ├── pronunciation_lexicon.json # Editable neuroanatomy / spine / FMA / BN lexicon
     ├── text_chunker.py          # Markdown stripper + lexicon + streaming sentence chunker
     ├── tts_base.py              # BaseTTSProvider ABC + PcmFrameAligner + WAV helper
@@ -35,12 +78,15 @@ app/
     └── session.py               # VoiceSession barge-in & STT/RAG integration seam
 tools/
 └── tts_test_client.html         # Self-contained Web Audio API streaming PCM16 player
-tests/                           # Automated pytest suite (unit, WS, mocked cloud, lexicon)
+Dockerfile                       # Multi-target (cloud + offline kokoro) non-root image
+docker-compose.tts.yml           # Copy-pasteable backend team deployment stack
+.github/workflows/tts-docker.yml # Multi-arch (amd64/arm64) GHCR publisher workflow
+tests/                           # Automated pytest suite (unit, WS, HTTP, mocked cloud, Kokoro)
 ```
 
 ## Running Tests & Linting
 
 ```bash
-pytest
+pytest -v
 ruff check app tests
 ```

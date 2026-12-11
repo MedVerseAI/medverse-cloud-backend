@@ -27,7 +27,8 @@ class KokoroLocalTTSProvider(BaseTTSProvider):
     """Real neural local TTS using Kokoro v1.0 ONNX (native 24 kHz, runs offline on CPU).
 
     All ONNX inference runs inside worker threads via ``asyncio.to_thread`` so the
-    FastAPI event loop stays responsive for WebSocket barge-in (``tts_cancel``) frames.
+    FastAPI event loop stays responsive for WebSocket barge-in (``tts_cancel``) and HTTP
+    disconnect checks.
     """
 
     provider_name = "kokoro"
@@ -52,6 +53,11 @@ class KokoroLocalTTSProvider(BaseTTSProvider):
         self.num_threads = num_threads or max(1, min(os.cpu_count() or 2, 4))
         self._kokoro: Any = None
         self._load_lock = asyncio.Lock()
+
+    @property
+    def is_ready(self) -> bool:
+        """Return True only once the Kokoro ONNX session and voices are loaded in memory."""
+        return self._kokoro is not None
 
     def _load_sync(self) -> Any:
         if self._kokoro is not None:
@@ -106,6 +112,9 @@ class KokoroLocalTTSProvider(BaseTTSProvider):
         self,
         text: str,
         cancel_event: asyncio.Event,
+        *,
+        voice: str | None = None,
+        speed: float | None = None,
     ) -> AsyncIterator[bytes]:
         if not text.strip() or cancel_event.is_set():
             return
@@ -114,12 +123,15 @@ class KokoroLocalTTSProvider(BaseTTSProvider):
         if cancel_event.is_set():
             return
 
+        active_voice = voice or self.voice
+        active_speed = self.speed if speed is None else speed
+
         # Prepare phoneme batches off the event loop; yield after each batch for responsive cancel.
         voice_style, _, batches = await asyncio.to_thread(
             kokoro._prepare,
             text,
-            self.voice,
-            self.speed,
+            active_voice,
+            active_speed,
             self.lang,
             False,
             0.22,
@@ -133,7 +145,7 @@ class KokoroLocalTTSProvider(BaseTTSProvider):
                 kokoro._create_batch,
                 phonemes,
                 voice_style,
-                self.speed,
+                active_speed,
                 True,
                 pause,
             )
@@ -145,7 +157,7 @@ class KokoroLocalTTSProvider(BaseTTSProvider):
                 if cancel_event.is_set():
                     return
                 yield frame
-                # Cooperative yield so incoming tts_cancel frames are processed immediately.
+                # Cooperative yield so incoming cancel/disconnect signals run immediately.
                 await asyncio.sleep(0)
 
 
@@ -171,17 +183,26 @@ class DeepgramAura2Provider(BaseTTSProvider):
         self.chunk_bytes = validate_chunk_bytes(chunk_bytes)
         self._owns_client = http_client is None
         self._client = http_client or httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0))
+        self._closed = False
+
+    @property
+    def is_ready(self) -> bool:
+        return bool(self.api_key) and not self._closed
 
     async def synthesize_stream(
         self,
         text: str,
         cancel_event: asyncio.Event,
+        *,
+        voice: str | None = None,
+        speed: float | None = None,
     ) -> AsyncIterator[bytes]:
+        del speed  # Deepgram Aura-2 REST speak endpoint does not expose a speed query parameter
         if not text.strip() or cancel_event.is_set():
             return
 
         params = {
-            "model": self.model,
+            "model": voice or self.model,
             "encoding": "linear16",
             "sample_rate": str(SAMPLE_RATE),
             "container": "none",
@@ -214,6 +235,7 @@ class DeepgramAura2Provider(BaseTTSProvider):
                 yield tail
 
     async def close(self) -> None:
+        self._closed = True
         if self._owns_client:
             await self._client.aclose()
 
@@ -242,25 +264,37 @@ class ElevenLabsFlashProvider(BaseTTSProvider):
         self.chunk_bytes = validate_chunk_bytes(chunk_bytes)
         self._owns_client = http_client is None
         self._client = http_client or httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0))
+        self._closed = False
+
+    @property
+    def is_ready(self) -> bool:
+        return bool(self.api_key) and not self._closed
 
     async def synthesize_stream(
         self,
         text: str,
         cancel_event: asyncio.Event,
+        *,
+        voice: str | None = None,
+        speed: float | None = None,
     ) -> AsyncIterator[bytes]:
         if not text.strip() or cancel_event.is_set():
             return
 
-        url = f"{self.base_url}/{self.voice_id}/stream"
+        active_voice_id = voice or self.voice_id
+        url = f"{self.base_url}/{active_voice_id}/stream"
         params = {"output_format": "pcm_24000"}
         headers = {
             "xi-api-key": self.api_key,
             "Content-Type": "application/json",
         }
-        payload = {
+        payload: dict[str, Any] = {
             "text": text,
             "model_id": self.model_id,
         }
+        if speed is not None:
+            payload["voice_settings"] = {"speed": speed}
+
         aligner = PcmFrameAligner(self.chunk_bytes)
 
         async with self._client.stream(
@@ -285,6 +319,7 @@ class ElevenLabsFlashProvider(BaseTTSProvider):
                 yield tail
 
     async def close(self) -> None:
+        self._closed = True
         if self._owns_client:
             await self._client.aclose()
 
@@ -304,17 +339,31 @@ class MockToneTTSProvider(BaseTTSProvider):
         self.chunk_bytes = validate_chunk_bytes(chunk_bytes)
         self.frame_delay_s = frame_delay_s
         self.base_freq_hz = base_freq_hz
+        self.last_texts: list[str] = []
+        self.last_voice: str | None = None
+        self.last_speed: float | None = None
+        self.was_cancelled: bool = False
 
     async def synthesize_stream(
         self,
         text: str,
         cancel_event: asyncio.Event,
+        *,
+        voice: str | None = None,
+        speed: float | None = None,
     ) -> AsyncIterator[bytes]:
         if not text.strip() or cancel_event.is_set():
+            if cancel_event.is_set():
+                self.was_cancelled = True
             return
 
-        # Synthesize ~45 ms of pleasant soft chord per character (capped to keep tests snappy).
-        duration_s = min(max(0.24, len(text) * 0.025), 3.0)
+        self.last_texts.append(text)
+        self.last_voice = voice
+        self.last_speed = speed
+
+        # Synthesize ~25 ms of pleasant soft chord per character (scaled by optional speed).
+        rate = speed if speed is not None and speed > 0 else 1.0
+        duration_s = min(max(0.24, (len(text) * 0.025) / rate), 3.0)
         num_samples = int(SAMPLE_RATE * duration_s)
         t = np.arange(num_samples, dtype=np.float32) / float(SAMPLE_RATE)
         # Soft two-harmonic voice-like envelope with smooth fade-in/out (zero clicks).
@@ -326,26 +375,32 @@ class MockToneTTSProvider(BaseTTSProvider):
         ) * env * cadence
         pcm_bytes = float32_to_pcm16le(wave, src_rate=SAMPLE_RATE)
 
-        for frame in iter_pcm_chunks(pcm_bytes, self.chunk_bytes):
-            if cancel_event.is_set():
-                return
-            yield frame
-            if self.frame_delay_s > 0:
-                try:
-                    await asyncio.wait_for(cancel_event.wait(), timeout=self.frame_delay_s)
+        try:
+            for frame in iter_pcm_chunks(pcm_bytes, self.chunk_bytes):
+                if cancel_event.is_set():
+                    self.was_cancelled = True
                     return
-                except TimeoutError:
-                    pass
-            else:
-                await asyncio.sleep(0)
+                yield frame
+                if self.frame_delay_s > 0:
+                    try:
+                        await asyncio.wait_for(cancel_event.wait(), timeout=self.frame_delay_s)
+                        self.was_cancelled = True
+                        return
+                    except TimeoutError:
+                        pass
+                else:
+                    await asyncio.sleep(0)
+        finally:
+            if cancel_event.is_set():
+                self.was_cancelled = True
 
 
 def create_tts_provider(settings: Settings) -> BaseTTSProvider:
     """Instantiate the configured TTS provider from runtime settings."""
     if settings.tts_provider == "kokoro":
         return KokoroLocalTTSProvider(
-            model_path=settings.kokoro_model_path,
-            voices_path=settings.kokoro_voices_path,
+            model_path=settings.resolved_kokoro_model_path,
+            voices_path=settings.resolved_kokoro_voices_path,
             voice=settings.kokoro_voice,
             speed=settings.kokoro_speed,
             lang=settings.kokoro_lang,

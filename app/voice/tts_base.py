@@ -135,6 +135,11 @@ class BaseTTSProvider(ABC):
     channels: int = CHANNELS
     encoding: str = ENCODING
 
+    @property
+    def is_ready(self) -> bool:
+        """Return True when the provider is initialized and ready to synthesize."""
+        return True
+
     async def warmup(self) -> None:
         """Optional hook called once during app startup to eliminate first-request cold load."""
         return None
@@ -144,6 +149,9 @@ class BaseTTSProvider(ABC):
         self,
         text: str,
         cancel_event: asyncio.Event,
+        *,
+        voice: str | None = None,
+        speed: float | None = None,
     ) -> AsyncIterator[bytes]:
         """Yield strictly even-byte 20-40 ms ``pcm_s16le`` chunks for ``text``.
 

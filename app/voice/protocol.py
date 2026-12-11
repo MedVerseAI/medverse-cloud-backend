@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, TypeAdapter
+from pydantic import BaseModel, Field, TypeAdapter, field_validator
 
 SAMPLE_RATE: int = 24000
 CHANNELS: int = 1
@@ -103,3 +103,23 @@ class TtsErrorEvent(BaseModel):
     type: Literal["tts_error"] = "tts_error"
     utterance_id: str | None = None
     message: str
+
+
+# ---------------------------------------------------------------------------
+# Internal HTTP Streaming Microservice Schemas (POST /internal/tts/stream)
+# ---------------------------------------------------------------------------
+
+
+class InternalTtsStreamRequest(BaseModel):
+    """JSON payload for internal microservice HTTP PCM streaming."""
+
+    text: str = Field(..., min_length=1, max_length=8000)
+    voice: str | None = Field(default=None, min_length=1, max_length=128)
+    speed: float | None = Field(default=None, ge=0.5, le=2.0)
+
+    @field_validator("text")
+    @classmethod
+    def _reject_blank_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("text must not be empty or whitespace-only")
+        return value

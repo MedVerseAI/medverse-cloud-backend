@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -45,6 +46,10 @@ class TtsService:
     def provider_name(self) -> str:
         return self.provider.provider_name
 
+    @property
+    def is_ready(self) -> bool:
+        return self.provider.is_ready
+
     async def warmup(self) -> None:
         await self.provider.warmup()
 
@@ -56,17 +61,31 @@ class TtsService:
         text: str,
         cancel_event: asyncio.Event,
         metrics: UtteranceMetrics | None = None,
+        *,
+        voice: str | None = None,
+        speed: float | None = None,
     ) -> AsyncIterator[bytes]:
         """Synthesize a static text string chunk-by-chunk into 24 kHz ``pcm_s16le`` frames."""
         chunks = chunk_static_text(text, lexicon=self.lexicon)
-        async for frame in self._stream_prepared_chunks(chunks, cancel_event, metrics):
-            yield frame
+        inner = self._stream_prepared_chunks(
+            chunks,
+            cancel_event,
+            metrics,
+            voice=voice,
+            speed=speed,
+        )
+        async with contextlib.aclosing(inner):
+            async for frame in inner:
+                yield frame
 
     async def stream_tokens(
         self,
         tokens: AsyncIterator[str],
         cancel_event: asyncio.Event,
         metrics: UtteranceMetrics | None = None,
+        *,
+        voice: str | None = None,
+        speed: float | None = None,
     ) -> AsyncIterator[bytes]:
         """Consume an async LLM/RAG token stream and yield 24 kHz ``pcm_s16le`` frames."""
         started_at = time.perf_counter()
@@ -81,25 +100,36 @@ class TtsService:
             if metrics is not None:
                 metrics.spoken_chunks += 1
 
-            async for frame in self.provider.synthesize_stream(spoken_chunk, cancel_event):
-                if cancel_event.is_set():
+            provider_stream = self.provider.synthesize_stream(
+                spoken_chunk,
+                cancel_event,
+                voice=voice,
+                speed=speed,
+            )
+            async with contextlib.aclosing(provider_stream):
+                async for frame in provider_stream:
+                    if cancel_event.is_set():
+                        if metrics is not None:
+                            metrics.cancelled = True
+                        return
+                    if not first_frame_seen:
+                        first_frame_seen = True
+                        if metrics is not None:
+                            elapsed_ms = (time.perf_counter() - started_at) * 1000.0
+                            metrics.ttfa_ms = int(round(elapsed_ms))
                     if metrics is not None:
-                        metrics.cancelled = True
-                    return
-                if not first_frame_seen:
-                    first_frame_seen = True
-                    if metrics is not None:
-                        metrics.ttfa_ms = int(round((time.perf_counter() - started_at) * 1000.0))
-                if metrics is not None:
-                    metrics.total_audio_bytes += len(frame)
-                    metrics.chunks_sent += 1
-                yield frame
+                        metrics.total_audio_bytes += len(frame)
+                        metrics.chunks_sent += 1
+                    yield frame
 
     async def _stream_prepared_chunks(
         self,
         chunks: list[str],
         cancel_event: asyncio.Event,
         metrics: UtteranceMetrics | None,
+        *,
+        voice: str | None = None,
+        speed: float | None = None,
     ) -> AsyncIterator[bytes]:
         started_at = time.perf_counter()
         first_frame_seen = False
@@ -113,16 +143,24 @@ class TtsService:
             if metrics is not None:
                 metrics.spoken_chunks += 1
 
-            async for frame in self.provider.synthesize_stream(spoken_chunk, cancel_event):
-                if cancel_event.is_set():
+            provider_stream = self.provider.synthesize_stream(
+                spoken_chunk,
+                cancel_event,
+                voice=voice,
+                speed=speed,
+            )
+            async with contextlib.aclosing(provider_stream):
+                async for frame in provider_stream:
+                    if cancel_event.is_set():
+                        if metrics is not None:
+                            metrics.cancelled = True
+                        return
+                    if not first_frame_seen:
+                        first_frame_seen = True
+                        if metrics is not None:
+                            elapsed_ms = (time.perf_counter() - started_at) * 1000.0
+                            metrics.ttfa_ms = int(round(elapsed_ms))
                     if metrics is not None:
-                        metrics.cancelled = True
-                    return
-                if not first_frame_seen:
-                    first_frame_seen = True
-                    if metrics is not None:
-                        metrics.ttfa_ms = int(round((time.perf_counter() - started_at) * 1000.0))
-                if metrics is not None:
-                    metrics.total_audio_bytes += len(frame)
-                    metrics.chunks_sent += 1
-                yield frame
+                        metrics.total_audio_bytes += len(frame)
+                        metrics.chunks_sent += 1
+                    yield frame

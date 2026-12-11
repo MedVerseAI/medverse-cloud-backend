@@ -1,0 +1,72 @@
+# MedVerse AI — Real-Time Streaming TTS Microservice Compose Stack
+#
+# Quickstart (Offline Kokoro-82M Neural TTS — zero API keys required):
+#   docker compose -f docker-compose.tts.yml up
+#
+# Quickstart (Lightweight Cloud TTS with Deepgram Aura-2 or ElevenLabs Flash):
+#   DEEPGRAM_API_KEY=your_key docker compose -f docker-compose.tts.yml --profile cloud up tts-cloud
+#
+# Local build from source instead of pulling ghcr.io:
+#   docker compose -f docker-compose.tts.yml up --build
+
+services:
+  tts:
+    image: ghcr.io/medverseai/medverse-tts:kokoro
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: kokoro
+    container_name: medverse-tts-kokoro
+    ports:
+      - "${TTS_PORT:-8000}:8000"
+    environment:
+      TTS_PROVIDER: kokoro
+      KOKORO_VOICE: ${KOKORO_VOICE:-af_heart}
+      KOKORO_SPEED: ${KOKORO_SPEED:-1.0}
+      KOKORO_LANG: ${KOKORO_LANG:-en-us}
+      TTS_CHUNK_MS: ${TTS_CHUNK_MS:-30}
+      WARMUP_ON_STARTUP: "true"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/readyz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 35s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - medverse-internal
+
+  tts-cloud:
+    profiles: ["cloud"]
+    image: ghcr.io/medverseai/medverse-tts:cloud
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: cloud
+    container_name: medverse-tts-cloud
+    ports:
+      - "${TTS_PORT:-8000}:8000"
+    environment:
+      # Set TTS_PROVIDER to deepgram, elevenlabs, or mock (zero-key smoke testing)
+      TTS_PROVIDER: ${TTS_PROVIDER:-deepgram}
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
+      DEEPGRAM_MODEL: ${DEEPGRAM_MODEL:-aura-2-thalia-en}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      ELEVENLABS_VOICE_ID: ${ELEVENLABS_VOICE_ID:-21m00Tcm4TlvDq8ikWAM}
+      ELEVENLABS_MODEL_ID: ${ELEVENLABS_MODEL_ID:-eleven_flash_v2_5}
+      TTS_CHUNK_MS: ${TTS_CHUNK_MS:-30}
+      WARMUP_ON_STARTUP: "true"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/readyz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - medverse-internal
+
+networks:
+  medverse-internal:
+    name: medverse-internal
+    driver: bridge
