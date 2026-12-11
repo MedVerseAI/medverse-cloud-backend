@@ -166,9 +166,9 @@ async def test_elevenlabs_flash_provider_request_and_cancel() -> None:
 
 @pytest.mark.asyncio
 async def test_kokoro_local_neural_provider_synthesizes_real_24khz_pcm16() -> None:
-    model_path = MODEL_DIR / "kokoro-v1.0.onnx"
+    model_path = MODEL_DIR / "kokoro-v1.0.int8.onnx"
     voices_path = MODEL_DIR / "voices-v1.0.bin"
-    assert model_path.exists(), f"Kokoro model missing at {model_path}"
+    assert model_path.exists(), f"Kokoro INT8 model missing at {model_path}"
     assert voices_path.exists(), f"Kokoro voices missing at {voices_path}"
 
     provider = KokoroLocalTTSProvider(

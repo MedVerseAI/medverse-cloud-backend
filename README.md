@@ -6,7 +6,9 @@ Python FastAPI server, Real-Time Streaming TTS microservice (WebSocket + interna
 
 Multi-arch (`linux/amd64` + `linux/arm64`) images are built by [`.github/workflows/tts-docker.yml`](.github/workflows/tts-docker.yml) and published to GitHub Container Registry (`ghcr.io/medverseai/medverse-tts`).
 
-### Option A: Self-Contained Offline Kokoro-82M Neural TTS (Zero API Keys)
+### Option A: Self-Contained Offline Kokoro-82M INT8 Neural TTS (Zero API Keys)
+
+Uses quantized `kokoro-v1.0.int8.onnx` (~88 MB) by default for fast CPU inference (`af_heart` voice, sentence-length warmup before `/readyz` returns `200`).
 
 ```bash
 # Pull & run via Docker Compose (or add --build to build locally from source)
@@ -18,6 +20,9 @@ Or run the container directly:
 ```bash
 docker build --target kokoro -t medverse-tts:kokoro .
 docker run --rm -p 8000:8000 medverse-tts:kokoro
+
+# Optional: build with FP32 weights instead
+# docker build --target kokoro --build-arg KOKORO_MODEL_FILE=kokoro-v1.0.onnx -t medverse-tts:kokoro-fp32 .
 ```
 
 ### Option B: Lightweight Cloud TTS (Deepgram Aura-2 / ElevenLabs Flash)

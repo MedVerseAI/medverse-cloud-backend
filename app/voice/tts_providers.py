@@ -32,6 +32,7 @@ class KokoroLocalTTSProvider(BaseTTSProvider):
     """
 
     provider_name = "kokoro"
+    warmup_sentence = "The hippocampus sits deep in the medial temporal lobe."
 
     def __init__(
         self,
@@ -50,7 +51,7 @@ class KokoroLocalTTSProvider(BaseTTSProvider):
         self.speed = speed
         self.lang = lang
         self.chunk_bytes = validate_chunk_bytes(chunk_bytes)
-        self.num_threads = num_threads or max(1, min(os.cpu_count() or 2, 4))
+        self.num_threads = max(1, num_threads if num_threads is not None else (os.cpu_count() or 4))
         self._kokoro: Any = None
         self._load_lock = asyncio.Lock()
 
@@ -66,7 +67,7 @@ class KokoroLocalTTSProvider(BaseTTSProvider):
         if not self.model_path.exists():
             raise FileNotFoundError(
                 f"Kokoro ONNX model not found at {self.model_path}. "
-                "Download kokoro-v1.0.onnx into TTS_MODEL_DIR or set TTS_PROVIDER=mock."
+                "Download kokoro-v1.0.int8.onnx into TTS_MODEL_DIR or set TTS_PROVIDER=mock."
             )
         if not self.voices_path.exists():
             raise FileNotFoundError(
@@ -91,12 +92,12 @@ class KokoroLocalTTSProvider(BaseTTSProvider):
         return self._kokoro
 
     async def warmup(self) -> None:
-        """Load ONNX weights and run a tiny synthesis pass so the first request is warm."""
+        """Load ONNX weights and run a sentence-length pass to pre-allocate CPU memory arenas."""
         async with self._load_lock:
             kokoro = await asyncio.to_thread(self._load_sync)
             await asyncio.to_thread(
                 kokoro.create,
-                "Ready.",
+                self.warmup_sentence,
                 voice=self.voice,
                 speed=self.speed,
                 lang=self.lang,

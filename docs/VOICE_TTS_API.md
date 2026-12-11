@@ -152,7 +152,7 @@ Switch providers via environment variables with zero client changes:
 
 | `TTS_PROVIDER` | Backend | Requires API Key? | Native PCM Output |
 |---|---|---|---|
-| `kokoro` *(offline default)* | Local Kokoro-82M v1.0 ONNX (`af_heart`, CPU) | No | 24 kHz float32 → `pcm_s16le` |
+| `kokoro` *(offline default)* | Local Kokoro-82M v1.0 INT8 ONNX (`kokoro-v1.0.int8.onnx`, `af_heart`, CPU) | No | 24 kHz float32 → `pcm_s16le` |
 | `deepgram` | Deepgram Aura-2 REST Streaming | `DEEPGRAM_API_KEY` | `encoding=linear16&sample_rate=24000&container=none` |
 | `elevenlabs` | ElevenLabs Flash v2.5 Streaming | `ELEVENLABS_API_KEY` | `output_format=pcm_24000` |
 | `mock` | Deterministic offline tone generator | No | Synthetic 24 kHz `pcm_s16le` |
@@ -163,7 +163,7 @@ Switch providers via environment variables with zero client changes:
 
 Pre-built multi-architecture (`linux/amd64`, `linux/arm64` — works natively on Linux servers & Apple Silicon Macs) images are published via `.github/workflows/tts-docker.yml` to **GitHub Container Registry**:
 
-- **Offline neural image (Kokoro-82M baked into `/app/models/`):**
+- **Offline neural image (Kokoro-82M INT8 `kokoro-v1.0.int8.onnx` baked into `/app/models/`):**
   `ghcr.io/medverseai/medverse-tts:kokoro` *(also tagged `:latest` on `main` / `tts-v*` releases)*
 - **Lightweight cloud image (no ONNX weights baked in):**
   `ghcr.io/medverseai/medverse-tts:cloud`
@@ -171,7 +171,7 @@ Pre-built multi-architecture (`linux/amd64`, `linux/arm64` — works natively on
 ### Run with Docker Compose
 
 ```bash
-# Offline Kokoro-82M (zero API keys required)
+# Offline Kokoro-82M INT8 (zero API keys required)
 docker compose -f docker-compose.tts.yml up
 
 # Lightweight Cloud target (Deepgram Aura-2)
@@ -181,9 +181,12 @@ DEEPGRAM_API_KEY=your_key docker compose -f docker-compose.tts.yml --profile clo
 ### Build Locally from Source
 
 ```bash
-# Build & run offline Kokoro target
+# Build & run offline Kokoro INT8 target (default, ~88 MB weights)
 docker build --target kokoro -t medverse-tts:kokoro .
 docker run --rm -p 8000:8000 medverse-tts:kokoro
+
+# Optional: build with FP32 weights instead
+docker build --target kokoro --build-arg KOKORO_MODEL_FILE=kokoro-v1.0.onnx -t medverse-tts:kokoro-fp32 .
 
 # Build & run lightweight Cloud target (smoke test with mock or pass DEEPGRAM_API_KEY)
 docker build --target cloud -t medverse-tts:cloud .

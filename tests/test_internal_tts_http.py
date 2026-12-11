@@ -151,19 +151,45 @@ async def test_internal_tts_stream_cancels_on_client_disconnect(
     assert provider.was_cancelled is True
 
 
-def test_kokoro_model_path_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("KOKORO_MODEL_PATH", "/app/models/kokoro-v1.0.onnx")
+def test_kokoro_model_path_env_overrides_and_int8_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    default_settings = Settings()
+    assert default_settings.kokoro_model_file == "kokoro-v1.0.int8.onnx"
+    assert default_settings.resolved_kokoro_model_path.name == "kokoro-v1.0.int8.onnx"
+
+    monkeypatch.setenv("KOKORO_MODEL_PATH", "/app/models/kokoro-v1.0.int8.onnx")
     monkeypatch.setenv("KOKORO_VOICES_PATH", "/app/models/voices-v1.0.bin")
     settings = Settings()
-    assert settings.resolved_kokoro_model_path == Path("/app/models/kokoro-v1.0.onnx")
+    assert settings.resolved_kokoro_model_path == Path("/app/models/kokoro-v1.0.int8.onnx")
     assert settings.resolved_kokoro_voices_path == Path("/app/models/voices-v1.0.bin")
 
 
+def test_kokoro_default_threads_uses_cpu_count_without_low_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("app.voice.tts_providers.os.cpu_count", lambda: 10)
+    provider = KokoroLocalTTSProvider(
+        model_path=MODEL_DIR / "kokoro-v1.0.int8.onnx",
+        voices_path=MODEL_DIR / "voices-v1.0.bin",
+        num_threads=None,
+    )
+    assert provider.num_threads == 10
+
+    monkeypatch.setattr("app.voice.tts_providers.os.cpu_count", lambda: None)
+    fallback_provider = KokoroLocalTTSProvider(
+        model_path=MODEL_DIR / "kokoro-v1.0.int8.onnx",
+        voices_path=MODEL_DIR / "voices-v1.0.bin",
+        num_threads=None,
+    )
+    assert fallback_provider.num_threads == 4
+
+
 def test_internal_tts_stream_real_kokoro_and_readyz_warmup() -> None:
-    """End-to-end verification with real Kokoro-82M ONNX warmup + HTTP PCM streaming."""
-    model_path = MODEL_DIR / "kokoro-v1.0.onnx"
+    """End-to-end verification with real Kokoro-82M INT8 ONNX warmup + HTTP PCM streaming."""
+    model_path = MODEL_DIR / "kokoro-v1.0.int8.onnx"
     voices_path = MODEL_DIR / "voices-v1.0.bin"
-    assert model_path.exists(), f"Missing Kokoro model at {model_path}"
+    assert model_path.exists(), f"Missing Kokoro INT8 model at {model_path}"
     assert voices_path.exists(), f"Missing Kokoro voices at {voices_path}"
 
     provider = KokoroLocalTTSProvider(
@@ -174,6 +200,7 @@ def test_internal_tts_stream_real_kokoro_and_readyz_warmup() -> None:
     )
     # Before lifespan warmup, Kokoro provider is not loaded yet
     assert provider.is_ready is False
+    assert len(provider.warmup_sentence.split()) >= 8
 
     settings = Settings(tts_provider="kokoro", warmup_on_startup=True)
     app = create_app(settings=settings, tts_provider=provider)

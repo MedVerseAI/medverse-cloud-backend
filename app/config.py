@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     # Local Kokoro ONNX neural TTS settings
     # Explicit KOKORO_MODEL_PATH / KOKORO_VOICES_PATH take precedence over TTS_MODEL_DIR + filename.
     tts_model_dir: Path = Field(default_factory=_default_model_dir)
-    kokoro_model_file: str = "kokoro-v1.0.onnx"
+    kokoro_model_file: str = "kokoro-v1.0.int8.onnx"
     kokoro_voices_file: str = "voices-v1.0.bin"
     kokoro_model_path: Path | None = None
     kokoro_voices_path: Path | None = None
