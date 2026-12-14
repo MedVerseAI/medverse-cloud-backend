@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>MedVerse Live STT Demo</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 20px; background: #0f172a; color: #f8fafc; }
+    button { padding: 12px 20px; font-size: 16px; border: none; border-radius: 8px; cursor: pointer; margin-right: 10px; }
+    #startBtn { background: #22c55e; color: #052e16; font-weight: 600; }
+    #stopBtn { background: #ef4444; color: #fff; font-weight: 600; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .box { background: #1e293b; padding: 16px; border-radius: 10px; margin-top: 20px; min-height: 80px; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; background: #334155; margin-bottom: 10px; }
+    .interim { color: #94a3b8; font-style: italic; unicode-bidi: plaintext; text-align: start; line-height: 1.5; }
+    .final { color: #38bdf8; font-weight: 600; margin: 6px 0; unicode-bidi: plaintext; text-align: start; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <h2>MedVerse Real-Time Anatomy STT Demo</h2>
+  <div id="status" class="badge">Disconnected</div>
+  <div>
+    <button id="startBtn">Start Speaking</button>
+    <button id="stopBtn" disabled>Stop (End of Speech)</button>
+  </div>
+
+  <div class="box">
+    <div style="font-size: 13px; color: #94a3b8;">Live Stream (Interim):</div>
+    <div id="interim" class="interim" dir="auto" style="unicode-bidi: plaintext;">Waiting for speech...</div>
+  </div>
+
+  <div class="box">
+    <div style="font-size: 13px; color: #94a3b8;">Final Transcripts & Latency:</div>
+    <div id="finals"></div>
+  </div>
+
+  <script>
+    let ws, audioCtx, processor, mediaStream;
+    let waitingForFinal = false;
+    let closeTimer = null;
+    const statusEl = document.getElementById("status");
+    const interimEl = document.getElementById("interim");
+    const finalsEl = document.getElementById("finals");
+    const startBtn = document.getElementById("startBtn");
+    const stopBtn = document.getElementById("stopBtn");
+
+    function floatTo16BitPCM(float32Array) {
+      const buffer = new ArrayBuffer(float32Array.length * 2);
+      const view = new DataView(buffer);
+      for (let i = 0; i < float32Array.length; i++) {
+        let s = Math.max(-1, Math.min(1, float32Array[i]));
+        view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      }
+      return buffer;
+    }
+
+    function finishSocket() {
+      waitingForFinal = false;
+      if (closeTimer) {
+        clearTimeout(closeTimer);
+        closeTimer = null;
+      }
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.close();
+      }
+      statusEl.textContent = "Stopped";
+    }
+
+    startBtn.onclick = async () => {
+      waitingForFinal = false;
+      if (closeTimer) {
+        clearTimeout(closeTimer);
+        closeTimer = null;
+      }
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      ws = new WebSocket(`${proto}//${location.host}/api/v1/tutor/voice`);
+
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.type === "session_ready") {
+          const langDisplay = (!msg.language || msg.language === "auto") ? "auto (en / ar)" : msg.language;
+          statusEl.textContent = `Connected | Lang: ${langDisplay} | Boosted Terms: ${msg.boosted_terms}`;
+        } else if (msg.type === "interrupt") {
+          statusEl.textContent = "Barge-in Triggered (TTS Interrupted)";
+        } else if (msg.type === "user_transcript") {
+          if (!msg.is_final) {
+            interimEl.textContent = msg.text;
+          } else {
+            interimEl.textContent = "...";
+            const p = document.createElement("div");
+            p.className = "final";
+            p.setAttribute("dir", "auto");
+            p.style.unicodeBidi = "plaintext";
+
+            const textSpan = document.createElement("span");
+            textSpan.setAttribute("dir", "auto");
+            textSpan.style.unicodeBidi = "plaintext";
+            textSpan.textContent = `• ${msg.text}`;
+            p.appendChild(textSpan);
+
+            if (msg.latency_ms !== null && msg.latency_ms !== undefined) {
+              const latSpan = document.createElement("span");
+              latSpan.setAttribute("dir", "ltr");
+              latSpan.style.unicodeBidi = "isolate";
+              latSpan.style.color = "#94a3b8";
+              latSpan.style.fontWeight = "400";
+              latSpan.textContent = ` (${msg.latency_ms} ms)`;
+              p.appendChild(latSpan);
+            }
+            finalsEl.prepend(p);
+            if (waitingForFinal) {
+              finishSocket();
+            }
+          }
+        } else if (msg.type === "error") {
+          statusEl.textContent = `Error: ${msg.message}`;
+        }
+      };
+
+      mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioCtx = new AudioContext({ sampleRate: 16000 });
+      const source = audioCtx.createMediaStreamSource(mediaStream);
+      processor = audioCtx.createScriptProcessor(4096, 1, 1);
+
+      processor.onaudioprocess = (e) => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          const pcm = floatTo16BitPCM(e.inputBuffer.getChannelData(0));
+          ws.send(pcm);
+        }
+      };
+
+      source.connect(processor);
+      processor.connect(audioCtx.destination);
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+    };
+
+    stopBtn.onclick = () => {
+      if (processor) processor.disconnect();
+      if (mediaStream) mediaStream.getTracks().forEach(t => t.stop());
+      if (audioCtx) audioCtx.close();
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        waitingForFinal = true;
+        statusEl.textContent = "Transcribing...";
+        ws.send(JSON.stringify({ type: "end_of_speech" }));
+        closeTimer = setTimeout(() => {
+          if (waitingForFinal) finishSocket();
+        }, 15000);
+      } else {
+        statusEl.textContent = "Stopped";
+      }
+    };
+  </script>
+</body>
+</html>

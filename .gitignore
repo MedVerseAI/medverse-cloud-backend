@@ -216,3 +216,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local fine-tuned STT datasets and model artifacts
+custom_medical_whisper_ct2/
+training/medical_dataset/
+training/whisper_lora_work/
